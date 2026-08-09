@@ -2,34 +2,45 @@
 // Character is visible in canvas/sprite layer BEHIND this panel (see App.jsx)
 // Panel is semi-transparent on right side so character shows through
 // Running animation triggered by send → useContactStore drives characterState = 'walk'
+//
+// Form validation: react-hook-form + zod (see src/lib/contactSchema.js).
+// Sending: EmailJS, delivering to kyrolloskaram504@gmail.com
+// (see src/lib/sendContactEmail.js for one-time setup steps).
 
 import { useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { contactSchema } from '../lib/contactSchema'
+import { sendContactEmail } from '../lib/sendContactEmail'
 import { useContactStore, SEND_STATES } from '../store/useContactStore'
 import { useAudioStore } from '../store/useAudioStore'
 import { BackToGridButton } from '../components/common/BackToGridButton'
 import { PERSONAL } from '../data/portfolioData'
 import { CharacterSprite } from '../three/character/CharacterSprite'
 
-async function sendEmail(formData) {
-  // Replace with: await emailjs.send('SVC_ID','TPL_ID',formData,'PUB_KEY')
-  await new Promise((r) => setTimeout(r, 2200))
-}
-
 export function ContactSection() {
-  const form               = useContactStore((s) => s.form)
-  const errors             = useContactStore((s) => s.errors)
-  const sendState          = useContactStore((s) => s.sendState)
-  const setField           = useContactStore((s) => s.setField)
-  const submit             = useContactStore((s) => s.submit)
-  const playSound          = useAudioStore((s) => s.playSound)
-  const startRunning       = useAudioStore((s) => s.startRunning)
-  const stopRunning        = useAudioStore((s) => s.stopRunning)
-  const duckMusic          = useAudioStore((s) => s.duckMusic)
+  const sendState     = useContactStore((s) => s.sendState)
+  const setSendState  = useContactStore((s) => s.setSendState)
+  const resetSend      = useContactStore((s) => s.reset)
+  const playSound      = useAudioStore((s) => s.playSound)
+  const startRunning   = useAudioStore((s) => s.startRunning)
+  const stopRunning    = useAudioStore((s) => s.stopRunning)
+  const duckMusic       = useAudioStore((s) => s.duckMusic)
 
   const isSending = sendState === SEND_STATES.SENDING
   const isSuccess = sendState === SEND_STATES.SUCCESS
   const isError   = sendState === SEND_STATES.ERROR
+
+  const {
+    register,
+    handleSubmit,
+    reset: resetForm,
+    formState: { errors },
+  } = useForm({
+    resolver: zodResolver(contactSchema),
+    defaultValues: { name: '', email: '', subject: '', message: '' },
+  })
 
   useEffect(() => {
     if (isSending) { duckMusic(2500); startRunning() }
@@ -38,8 +49,32 @@ export function ContactSection() {
   }, [isSending])
 
   useEffect(() => {
-    if (isSuccess) playSound('successChime', { volume: 0.5 })
-  }, [isSuccess])
+    if (isSuccess) {
+      playSound('successChime', { volume: 0.5 })
+      const t = setTimeout(() => {
+        resetSend()
+        resetForm()
+      }, 4000)
+      return () => clearTimeout(t)
+    }
+    if (isError) {
+      const t = setTimeout(() => resetSend(), 3000)
+      return () => clearTimeout(t)
+    }
+  }, [isSuccess, isError])
+
+  const onValid = async (data) => {
+    playSound('sendWhoosh', { volume: 0.6 })
+    setSendState(SEND_STATES.SENDING)
+    try {
+      await sendContactEmail(data)
+      setSendState(SEND_STATES.SUCCESS)
+    } catch (_) {
+      setSendState(SEND_STATES.ERROR)
+    }
+  }
+
+  const disabled = isSending || isSuccess
 
   return (
     <div className="absolute inset-0 flex flex-col pointer-events-auto">
@@ -66,43 +101,44 @@ export function ContactSection() {
             Open to internships, collaborations, and interesting problems.
           </p>
 
-          <div className="space-y-4">
-            <Field id="name"    label="Name"    value={form.name}    error={errors.name}
-              onChange={(v) => setField('name', v)}    disabled={isSending || isSuccess} />
-            <Field id="email"   label="Email"   type="email" value={form.email} error={errors.email}
-              onChange={(v) => setField('email', v)}   disabled={isSending || isSuccess} />
-            <Field id="subject" label="Subject" value={form.subject} error={errors.subject}
-              onChange={(v) => setField('subject', v)} disabled={isSending || isSuccess} />
-            <Field id="message" label="Message" textarea value={form.message} error={errors.message}
-              onChange={(v) => setField('message', v)} disabled={isSending || isSuccess} />
-          </div>
+          <form onSubmit={handleSubmit(onValid)} noValidate>
+            <div className="space-y-4">
+              <Field id="name"    label="Name"    error={errors.name?.message}
+                disabled={disabled} registration={register('name')} />
+              <Field id="email"   label="Email"   type="email" error={errors.email?.message}
+                disabled={disabled} registration={register('email')} />
+              <Field id="subject" label="Subject" error={errors.subject?.message}
+                disabled={disabled} registration={register('subject')} />
+              <Field id="message" label="Message" textarea error={errors.message?.message}
+                disabled={disabled} registration={register('message')} />
+            </div>
 
-          <div className="mt-8">
-            <AnimatePresence mode="wait">
-              {isSuccess ? (
-                <motion.p key="ok" initial={{ opacity:0, y:8 }} animate={{ opacity:1, y:0 }}
-                  className="text-[#00FF9D] text-sm tracking-wider">
-                  ✓ Message delivered successfully.
-                </motion.p>
-              ) : isError ? (
-                <motion.p key="err" initial={{ opacity:0, y:8 }} animate={{ opacity:1, y:0 }}
-                  className="text-red-400 text-sm tracking-wider">
-                  ✗ Transmission failed — try again.
-                </motion.p>
-              ) : (
-                <motion.button key="send"
-                  onClick={() => { playSound('sendWhoosh', { volume: 0.6 }); submit(sendEmail) }}
-                  disabled={isSending}
-                  className="relative w-full py-4 border border-[#00FF9D]/60 hover:border-[#00FF9D] text-[#00FF9D] hover:text-black text-xs tracking-[0.4em] uppercase font-bold overflow-hidden group transition-colors duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
-                  whileTap={{ scale: 0.98 }}>
-                  <span className="absolute inset-0 bg-[#00FF9D] -translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out" />
-                  <span className="relative">
-                    {isSending ? '[ TRANSMITTING... ]' : '[ SEND SIGNAL ]'}
-                  </span>
-                </motion.button>
-              )}
-            </AnimatePresence>
-          </div>
+            <div className="mt-8">
+              <AnimatePresence mode="wait">
+                {isSuccess ? (
+                  <motion.p key="ok" initial={{ opacity:0, y:8 }} animate={{ opacity:1, y:0 }}
+                    className="text-[#00FF9D] text-sm tracking-wider">
+                    ✓ Message delivered successfully.
+                  </motion.p>
+                ) : isError ? (
+                  <motion.p key="err" initial={{ opacity:0, y:8 }} animate={{ opacity:1, y:0 }}
+                    className="text-red-400 text-sm tracking-wider">
+                    ✗ Transmission failed — try again.
+                  </motion.p>
+                ) : (
+                  <motion.button key="send" type="submit"
+                    disabled={isSending}
+                    className="relative w-full py-4 border border-[#00FF9D]/60 hover:border-[#00FF9D] text-[#00FF9D] hover:text-black text-xs tracking-[0.4em] uppercase font-bold overflow-hidden group transition-colors duration-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                    whileTap={{ scale: 0.98 }}>
+                    <span className="absolute inset-0 bg-[#00FF9D] -translate-x-full group-hover:translate-x-0 transition-transform duration-300 ease-out" />
+                    <span className="relative">
+                      {isSending ? '[ TRANSMITTING... ]' : '[ SEND SIGNAL ]'}
+                    </span>
+                  </motion.button>
+                )}
+              </AnimatePresence>
+            </div>
+          </form>
 
           {/* Links */}
           <div className="flex gap-5 mt-8 pt-6 border-t border-white/[0.05]">
@@ -110,8 +146,12 @@ export function ContactSection() {
               className="text-white/25 hover:text-white text-[10px] tracking-[0.3em] uppercase transition-colors">LinkedIn ↗</a>
             <a href={PERSONAL.github} target="_blank" rel="noopener noreferrer"
               className="text-white/25 hover:text-white text-[10px] tracking-[0.3em] uppercase transition-colors">GitHub ↗</a>
+            {/* NOTE: no `uppercase` class here — that was forcing the email
+                to render in all caps even though the underlying address is
+                correctly lowercase. The mailto link and displayed text both
+                now show the real address as typed. */}
             <a href={`mailto:${PERSONAL.email}`}
-              className="text-white/25 hover:text-[#00FF9D] text-[10px] tracking-[0.3em] uppercase transition-colors">{PERSONAL.email}</a>
+              className="text-white/25 hover:text-[#00FF9D] text-[10px] tracking-[0.3em] transition-colors lowercase">{PERSONAL.email}</a>
           </div>
         </div>
 
@@ -175,14 +215,14 @@ export function ContactSection() {
   )
 }
 
-function Field({ id, label, type='text', textarea, value, error, onChange, disabled }) {
+function Field({ id, label, type = 'text', textarea, error, disabled, registration }) {
   const cls = `w-full bg-white/[0.04] border ${error ? 'border-red-500/60' : 'border-white/10 focus:border-white/25'} text-white text-sm px-4 ${textarea ? 'py-3 resize-none h-28' : 'py-3'} outline-none placeholder:text-white/20 transition-colors duration-200 disabled:opacity-40`
   return (
     <div>
       <label htmlFor={id} className="text-[10px] tracking-[0.25em] uppercase text-white/40 block mb-1.5">{label}</label>
       {textarea
-        ? <textarea id={id} className={cls} value={value} onChange={e => onChange(e.target.value)} disabled={disabled} placeholder={`Your ${label.toLowerCase()}...`} />
-        : <input id={id} type={type} className={cls} value={value} onChange={e => onChange(e.target.value)} disabled={disabled} placeholder={`Your ${label.toLowerCase()}...`} />
+        ? <textarea id={id} className={cls} disabled={disabled} placeholder={`Your ${label.toLowerCase()}...`} {...registration} />
+        : <input id={id} type={type} className={cls} disabled={disabled} placeholder={`Your ${label.toLowerCase()}...`} {...registration} />
       }
       {error && <p className="text-red-400 text-[10px] tracking-wider mt-1">{error}</p>}
     </div>

@@ -1,6 +1,82 @@
 # Portfolio Update — Changelog
 
-## Round 2 fixes (this update)
+## Round 4 fix (this update) — the site was never actually deployed
+
+**Why https://kyrollos10520.github.io/my-portfolio/ shows nothing:** I checked
+your `my-portfolio` repo on GitHub directly. It only has raw source code
+(`src/`, `index.html`, `package.json`, ...) sitting on the `main` branch —
+there is no `gh-pages` branch and no `.github/workflows` folder. GitHub Pages
+doesn't run `npm run build` for you; it only serves static files that already
+exist somewhere in your repo. Since a built `dist/` folder has never existed
+anywhere in this repo, there was nothing for Pages to serve — this isn't a
+code bug, the site just hasn't been deployed yet.
+
+**Fix:** added `.github/workflows/deploy.yml` — a GitHub Actions workflow
+that automatically builds the site with `npm run build` and publishes the
+result to GitHub Pages every time you push to `main`.
+
+### What you need to do (one-time, ~2 minutes)
+1. Push this updated project to your `my-portfolio` repo on `main`
+   (this replaces/adds `.github/workflows/deploy.yml` plus all the earlier fixes).
+2. On GitHub, go to your repo → **Settings → Pages**.
+3. Under **Build and deployment → Source**, select **"GitHub Actions"**
+   (not "Deploy from a branch" — you don't have a gh-pages branch, and don't need one).
+4. Push to `main` (or go to the **Actions** tab and manually re-run the
+   "Deploy to GitHub Pages" workflow). Watch it run in the Actions tab —
+   it takes about a minute.
+5. Once it shows green, https://kyrollos10520.github.io/my-portfolio/ will
+   be live.
+
+If the Actions run fails, open its log in the **Actions** tab and send me
+the error — happy to debug further.
+
+## Round 3 fixes (previous update)
+
+- **Contact form validation → react-hook-form + zod.** Replaced the manual
+  `validate()`/error-object logic in `useContactStore` with a proper schema
+  in `src/lib/contactSchema.js` (name required, real email format required,
+  message required with a 10-character minimum, subject optional, all with
+  sane max lengths) wired up via `react-hook-form` + `@hookform/resolvers/zod`
+  in `ContactSection.jsx`. `useContactStore` now only tracks send state/character
+  animation — form state and validation live in the form itself, which is the
+  correct separation of concerns.
+- **Contact form now sends real email to kyrolloskaram504@gmail.com** using
+  EmailJS (`src/lib/sendContactEmail.js`) — a client-side email service that
+  works from a static site with no backend needed. **This needs a one-time
+  setup on your end** (5 minutes, free tier):
+  1. Sign up at https://www.emailjs.com
+  2. Add an Email Service (connect your Gmail) → copy the Service ID
+  3. Create an Email Template with "To email" set to `kyrolloskaram504@gmail.com`,
+     using variables `{{from_name}}`, `{{from_email}}`, `{{subject}}`, `{{message}}`
+     → copy the Template ID
+  4. Copy your Public Key from Account → General
+  5. Copy `.env.example` to `.env` and fill in the three values
+  6. Restart `npm run dev` / rebuild
+  Until `.env` is filled in, the form correctly shows "Transmission failed"
+  instead of silently pretending to succeed — full instructions are also in
+  the comment header of `src/lib/sendContactEmail.js`.
+- **Fixed your email showing in capital letters.** The bug wasn't in the data —
+  `kyrolloskaram504@gmail.com` was already stored correctly in lowercase in
+  `portfolioData.js`. The email link in `ContactSection.jsx` had a Tailwind
+  `uppercase` class applied to it (shared with the LinkedIn/GitHub links next
+  to it), which visually forced the *display* of the email into all caps even
+  though the underlying string — and the `mailto:` link itself — were always
+  correct. Removed `uppercase` from that specific link and added `lowercase`
+  to guarantee it always displays exactly as typed.
+
+## Round 2 fixes (previous update)
+
+- Diagnosed and fixed the root cause of images not appearing: no `base` set
+  in `vite.config.js` plus hardcoded `/assets/...` paths, which 404 under any
+  deployment subpath (e.g. GitHub Pages project sites). Fixed with `base: './'`
+  and `import.meta.env.BASE_URL`-prefixed paths throughout.
+- Fixed a real CSS bug on the hero character wrapper (`App.jsx`): missing
+  explicit `width` on a container whose child used `width: 100%`.
+- Added your photo with the gun (`char_aim.png`) to the About/Projects/Skills
+  section pages via a new shared `SectionCharacter` component.
+- Fixed the Foodics project mix-up: replaced "Mealify" with the real repo
+  [foodics-internship-2026-FE-batch2](https://github.com/nasserahmed009/foodics-internship-2026-FE-batch2).
+
 
 - **Found the real reason no images appeared on the main page:** `vite.config.js` had no
   `base` set, and every image/audio/CV path in the code was a hardcoded root-absolute path
