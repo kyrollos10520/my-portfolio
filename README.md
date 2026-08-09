@@ -5,7 +5,9 @@ scrolling page, the hero screen puts you in control of a character who **shoots
 to reveal each portfolio section** — every bullet fired unlocks one section
 (About, Projects, Skills, Contact).
 
+
 **Live site:** https://kyrollos10520.github.io/my-portfolio/
+
 
 ![Status](https://img.shields.io/badge/status-active-brightgreen)
 ![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=white)

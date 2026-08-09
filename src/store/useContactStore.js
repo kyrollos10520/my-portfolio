@@ -1,3 +1,8 @@
+// src/store/useContactStore.js
+// Form field state and validation now live in react-hook-form + zod
+// (see ContactSection.jsx and src/lib/contactSchema.js). This store only
+// tracks the send lifecycle, which drives the character animation.
+
 import { create } from 'zustand'
 import { usePortfolioStore } from './usePortfolioStore'
 
@@ -8,14 +13,7 @@ export const SEND_STATES = {
   ERROR:   'error',
 }
 
-export const useContactStore = create((set, get) => ({
-  form:    { name: '', email: '', subject: '', message: '' },
-  setField: (key, value) => set((state) => ({ form: { ...state.form, [key]: value } })),
-
-  errors:    {},
-  setErrors: (errors) => set({ errors }),
-  clearErrors: () => set({ errors: {} }),
-
+export const useContactStore = create((set) => ({
   sendState:          SEND_STATES.IDLE,
   characterAnimState: 'idle',
 
@@ -32,36 +30,8 @@ export const useContactStore = create((set, get) => ({
     set({ sendState, characterAnimState: animMap[sendState] })
   },
 
-  validate: () => {
-    const { form } = get()
-    const errs = {}
-    if (!form.name.trim())    errs.name    = 'Name is required'
-    if (!form.email.trim())   errs.email   = 'Email is required'
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) errs.email = 'Invalid email'
-    if (!form.message.trim()) errs.message = 'Message is required'
-    set({ errors: errs })
-    return Object.keys(errs).length === 0
-  },
-
-  submit: async (sendEmailFn) => {
-    const { validate, form, setSendState } = get()
-    if (!validate()) return
-    setSendState(SEND_STATES.SENDING)
-    try {
-      await sendEmailFn(form)
-      setSendState(SEND_STATES.SUCCESS)
-      setTimeout(() => {
-        set({
-          sendState:          SEND_STATES.IDLE,
-          characterAnimState: 'idle',
-          form:               { name: '', email: '', subject: '', message: '' },
-          errors:             {},
-        })
-        usePortfolioStore.getState().setCharacterState('idle')
-      }, 4000)
-    } catch (_) {
-      setSendState(SEND_STATES.ERROR)
-      setTimeout(() => setSendState(SEND_STATES.IDLE), 3000)
-    }
+  reset: () => {
+    usePortfolioStore.getState().setCharacterState('idle')
+    set({ sendState: SEND_STATES.IDLE, characterAnimState: 'idle' })
   },
 }))
